@@ -72,8 +72,8 @@ class Ring:
             else:  # too many small matrices for one call each: turn a piece so that they become one
                 size = max(1 << 26, side * run) if len(b) >= 1 << 26 else len(b)
                 for k in range(0, len(b), size):
-                    y = b[k:k + size].view(-1, side, run).transpose(1, 2).reshape(-1, side) @ h
-                    a[k:k + size].view(-1, side, run).add_(y.view(-1, run, side).transpose(1, 2))
+                    y = b[k : k + size].view(-1, side, run).transpose(1, 2).reshape(-1, side) @ h
+                    a[k : k + size].view(-1, side, run).add_(y.view(-1, run, side).transpose(1, 2))
 
     def zeros(self):
         return [self.t.zeros(1 << self.low, dtype=self.t.float32, device=d) for d in self.dev]
@@ -84,14 +84,15 @@ class Ring:
         for k, part in enumerate(v):
             mine = [(i & (1 << self.low) - 1, s * norm) for i, s in entries if i >> self.low == k]
             if mine:
-                part[self.t.tensor([i for i, _ in mine], device=part.device)] = self.t.tensor([s for _, s in mine], dtype=part.dtype,
-                                                                                               device=part.device)
+                part[self.t.tensor([i for i, _ in mine], device=part.device)] = self.t.tensor(
+                    [s for _, s in mine], dtype=part.dtype, device=part.device
+                )
         return v
 
     def dot(self, a, b):
         """In double precision, a piece at a time, so that billions of terms do not lose accuracy."""
         size = 1 << 26
-        sums = [(x[i:i + size].double() @ y[i:i + size].double()) for x, y in zip(a, b) for i in range(0, len(x), size)]
+        sums = [(x[i : i + size].double() @ y[i : i + size].double()) for x, y in zip(a, b) for i in range(0, len(x), size)]
         return math.fsum(s.item() for s in sums)
 
     def exchange(self, out, mine, theirs):
@@ -99,11 +100,11 @@ class Ring:
         out.add_(mine, alpha=-0.5)
         size = 1 << 26
         for i in range(0, len(out), size):
-            piece = theirs[i:i + size]
+            piece = theirs[i : i + size]
             if piece.device != out.device:
                 self.moved += piece.numel() * 4
                 piece = piece.contiguous().to(out.device)
-            out[i:i + size].add_(piece, alpha=0.5)
+            out[i : i + size].add_(piece, alpha=0.5)
 
     def add_h(self, u, v):
         """u += H v with H the sum of S_i . S_i+1. A bond leaves equal spins alone (+1/4) and mixes opposite ones."""
@@ -124,7 +125,7 @@ class Ring:
                 if (k >> i ^ k >> i + 1) & 1:
                     self.exchange(a, b, v[k ^ 3 << i])
             top = k >> self.cut - 1 & 1  # the bond that closes the ring
-            self.exchange(a[1 - top::2], b[1 - top::2], v[k ^ 1 << self.cut - 1][top::2])
+            self.exchange(a[1 - top :: 2], b[1 - top :: 2], v[k ^ 1 << self.cut - 1][top::2])
 
     def solve(self, tolerance, deadline, most=200):
         v, u, alpha, beta, last = self.start(), self.zeros(), [], [], None
@@ -146,15 +147,29 @@ class Ring:
 
 
 def machine(torch):
-    gpus = [{"name": torch.cuda.get_device_name(i), "memory_mb": torch.cuda.mem_get_info(i)[1] >> 20, "free_mb": torch.cuda.mem_get_info(i)[0] >> 20}
-            for i in range(torch.cuda.device_count())] if torch.cuda.is_available() else []
+    gpus = (
+        [
+            {"name": torch.cuda.get_device_name(i), "memory_mb": torch.cuda.mem_get_info(i)[1] >> 20, "free_mb": torch.cuda.mem_get_info(i)[0] >> 20}
+            for i in range(torch.cuda.device_count())
+        ]
+        if torch.cuda.is_available()
+        else []
+    )
     ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") >> 20
-    return {"system": platform.platform(), "machine": platform.machine(), "cores": os.cpu_count(), "memory_mb": ram, "accelerators": gpus,
-            "torch": torch.__version__, "backend": "rocm" if getattr(torch.version, "hip", None) else "cuda" if gpus else "cpu"}
+    return {
+        "system": platform.platform(),
+        "machine": platform.machine(),
+        "cores": os.cpu_count(),
+        "memory_mb": ram,
+        "accelerators": gpus,
+        "torch": torch.__version__,
+        "backend": "rocm" if getattr(torch.version, "hip", None) else "cuda" if gpus else "cpu",
+    }
 
 
 def run(job):
     import torch
+
     begun, about = time.monotonic(), machine(torch)
     real = [torch.device("cuda", i) for i in range(len(about["accelerators"]))] or [torch.device("cpu")]
     parts, runs = job.get("parts", 1), []

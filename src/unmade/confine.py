@@ -27,17 +27,20 @@ WRITE = WRITE_FILE | READ | REMOVE_DIR | REMOVE_FILE | MAKE_DIR | MAKE_REG | MAK
 
 # Numbers of the refused system calls: x86-64, arm64. None means the architecture does not have it.
 DENY = {
-    "socket": (41, 198), "connect": (42, 203), "bind": (49, 200), "listen": (50, 201), "accept": (43, 202), "accept4": (288, 242), "sendto": (44, 206),
+    "socket": (41, 198), "connect": (42, 203), "bind": (49, 200), "listen": (50, 201), "accept": (43, 202), "accept4": (288, 242),
+    "sendto": (44, 206),
     "ptrace": (101, 117), "process_vm_readv": (310, 270), "process_vm_writev": (311, 271), "kcmp": (312, 272), "process_madvise": (440, 440),
     "tkill": (200, 130), "rt_sigqueueinfo": (129, 138), "rt_tgsigqueueinfo": (297, 240), "pidfd_open": (434, 434), "pidfd_send_signal": (424, 424),
     "pidfd_getfd": (438, 438), "setsid": (112, 157), "setpgid": (109, 154), "setns": (308, 268), "unshare": (272, 97), "mount": (165, 40),
     "umount2": (166, 39), "pivot_root": (155, 41), "chroot": (161, 51), "move_mount": (429, 429), "open_tree": (428, 428), "fsopen": (430, 430),
-    "fsconfig": (431, 431), "fsmount": (432, 432), "fspick": (433, 433), "mount_setattr": (442, 442), "bpf": (321, 280), "perf_event_open": (298, 241),
+    "fsconfig": (431, 431), "fsmount": (432, 432), "fspick": (433, 433), "mount_setattr": (442, 442), "bpf": (321, 280),
+    "perf_event_open": (298, 241),
     "userfaultfd": (323, 282), "keyctl": (250, 219), "add_key": (248, 217), "request_key": (249, 218), "io_uring_setup": (425, 425),
     "io_uring_enter": (426, 426), "io_uring_register": (427, 427), "memfd_create": (319, 279), "memfd_secret": (447, 447), "execveat": (322, 281),
     "init_module": (175, 105), "finit_module": (313, 273), "delete_module": (176, 106), "kexec_load": (246, 104), "kexec_file_load": (320, 294),
     "reboot": (169, 142), "swapon": (167, 224), "swapoff": (168, 225), "acct": (163, 89), "quotactl": (179, 60), "open_by_handle_at": (304, 265),
-    "name_to_handle_at": (303, 264), "personality": (135, 92), "syslog": (103, 116), "chmod": (90, None), "fchmodat": (268, 53), "fchmodat2": (452, 452),
+    "name_to_handle_at": (303, 264), "personality": (135, 92), "syslog": (103, 116), "chmod": (90, None), "fchmodat": (268, 53),
+    "fchmodat2": (452, 452),
     "fchmod": (91, 52), "fchown": (93, 55), "fsetxattr": (190, 7), "fremovexattr": (199, 16),
     "chown": (92, None), "lchown": (94, None), "fchownat": (260, 54), "setxattr": (188, 5), "lsetxattr": (189, 6), "utimensat": (280, 88),
     "utime": (132, None), "utimes": (235, None), "futimesat": (261, None), "removexattr": (197, 14), "lremovexattr": (198, 15),
@@ -132,7 +135,7 @@ def main():
     except Exception as e:  # noqa: BLE001 - whatever went wrong, the program must not start
         print(f"sandbox: {e}", file=sys.stderr)
         os._exit(126)
-    os.execv(argv[0], argv)
+    os.execv(argv[0], argv)  # noqa: S606 - no shell, on purpose
 
 
 if __name__ == "__main__":

@@ -44,6 +44,8 @@ def test_filter_logic_on_both_architectures(machine, fork):
     code, col = confine.program(machine, 77, fork), confine.ARCH[machine][0]
     ask = lambda nr, arg=0: emulate(code, machine, nr, arg)
     assert len(code) < 4096 and all(jt < 256 and jf < 256 for _, jt, jf, _ in code)
+    must = {"socket", "connect", "ptrace", "process_vm_writev", "unshare", "setns", "mount", "bpf", "io_uring_setup", "pidfd_getfd", "chmod"}
+    assert must <= set(confine.DENY)
     for pair in confine.DENY.values():
         assert pair[col] is None or ask(pair[col]) == 1
     clone, thread, namespace = confine.CLONE[col], 0x3D0F00, 0x10000000  # what the C library asks for, and CLONE_NEWUSER
@@ -61,11 +63,26 @@ def test_filter_logic_on_both_architectures(machine, fork):
 
 @linux
 @needs_sandbox
-@pytest.mark.parametrize("call, args", [
-    ("socket", "1,1,0"), ("ptrace", "16,os.getppid(),0,0"), ("process_vm_readv", "os.getppid(),0,0,0,0,0"), ("unshare", "0x10000000"),
-    ("pidfd_open", "os.getppid(),0"), ("io_uring_setup", "8,0"), ("bpf", "0,0,0"), ("setsid", ""), ("setpgid", "0,0"), ("memfd_create", "0,0"),
-    ("clone", "0x10000011,0,0,0,0"), ("prlimit64", "os.getppid(),4,0,0"), ("userfaultfd", "0"), ("keyctl", "0,0,0"), ("mount", "0,0,0,0,0"),
-])
+@pytest.mark.parametrize(
+    "call, args",
+    [
+        ("socket", "1,1,0"),
+        ("ptrace", "16,os.getppid(),0,0"),
+        ("process_vm_readv", "os.getppid(),0,0,0,0,0"),
+        ("unshare", "0x10000000"),
+        ("pidfd_open", "os.getppid(),0"),
+        ("io_uring_setup", "8,0"),
+        ("bpf", "0,0,0"),
+        ("setsid", ""),
+        ("setpgid", "0,0"),
+        ("memfd_create", "0,0"),
+        ("clone", "0x10000011,0,0,0,0"),
+        ("prlimit64", "os.getppid(),4,0,0"),
+        ("userfaultfd", "0"),
+        ("keyctl", "0,0,0"),
+        ("mount", "0,0,0,0,0"),
+    ],
+)
 def test_kernel_interfaces_are_refused(tmp_path, call, args):
     r, out, err = attempt(tmp_path, f"{CALL}print(sc({number(call)},{args}))")
     assert (r.outcome, out.strip()) == ("ok", "-1"), err  # EPERM from the filter, before the kernel looks at the arguments
@@ -73,12 +90,26 @@ def test_kernel_interfaces_are_refused(tmp_path, call, args):
 
 @linux
 @needs_sandbox
-@pytest.mark.parametrize("code", [
-    "open('/proc/%d/environ'%os.getppid()).read()", "open('/proc/self/mem','r+b')", "open('/etc/passwd').read()", "os.listdir('/proc')",
-    "os.truncate({victim!r},0)", "os.chmod({victim!r},0o777)", "os.utime({victim!r})", "os.rename({victim!r},'x')", "os.mkfifo({outside!r})",
-    "open('/dev/shm/x','w')", "open('/tmp/unmade-x','w')", "os.open('/dev/tty',os.O_RDWR)", "os.setxattr({victim!r},'user.a',b'1')",
-    "open('x','w').write('#!/bin/sh');os.execv('./x',['x'])", "os.execv('/usr/bin/env',['env'])",
-])
+@pytest.mark.parametrize(
+    "code",
+    [
+        "open('/proc/%d/environ'%os.getppid()).read()",
+        "open('/proc/self/mem','r+b')",
+        "open('/etc/passwd').read()",
+        "os.listdir('/proc')",
+        "os.truncate({victim!r},0)",
+        "os.chmod({victim!r},0o777)",
+        "os.utime({victim!r})",
+        "os.rename({victim!r},'x')",
+        "os.mkfifo({outside!r})",
+        "open('/dev/shm/x','w')",
+        "open('/tmp/unmade-x','w')",
+        "os.open('/dev/tty',os.O_RDWR)",
+        "os.setxattr({victim!r},'user.a',b'1')",
+        "open('x','w').write('#!/bin/sh');os.execv('./x',['x'])",
+        "os.execv('/usr/bin/env',['env'])",
+    ],
+)
 def test_files_and_programs_outside_are_out_of_reach(tmp_path, code):
     victim = tmp_path / "victim"
     victim.write_text("SECRET")
@@ -102,7 +133,7 @@ def test_program_never_starts_if_confinement_fails(tmp_path):
     exe = sandbox.runtime()[0]
     if (pid := os.fork()) == 0:
         os.chdir(tmp_path)
-        os.execv(exe, [exe, "-I", "-S", confine.__file__, "{}", exe, "-c", "open('ran','w')"])
+        os.execv(exe, [exe, "-I", "-S", confine.__file__, "{}", exe, "-c", "open('ran','w')"])  # noqa: S606
     assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 126 and not (tmp_path / "ran").exists()
 
 
@@ -118,9 +149,8 @@ def test_old_kernels_are_refused(monkeypatch):
 
 def test_network_tools_are_refused_on_linux(monkeypatch, tmp_path):
     from unmade.errors import SandboxUnavailable
+
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(sandbox, "available", lambda: True)
     with pytest.raises(SandboxUnavailable, match="network"):
         sandbox.run(["/bin/true"], tmp_path / "x", sandbox.Policy(network=True), sandbox.Limits())
-
-
