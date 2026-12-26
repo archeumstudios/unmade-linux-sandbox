@@ -1,0 +1,21 @@
+name: compute
+run-name: ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {required: true, type: string}
+      job: {required: true, type: string}
+      minutes: {required: true, type: number}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q torch numpy --index-url https://download.pytorch.org/whl/cpu
+      - run: /tmp/v/bin/python src/unmade/programs/spin_chain.py "$JOB"
+        env: {JOB: "${{ inputs.job }}"}
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with: {name: result, path: result.json, retention-days: 7}

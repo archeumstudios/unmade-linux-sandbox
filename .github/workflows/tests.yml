@@ -1,0 +1,15 @@
+name: tests
+on: [push, workflow_dispatch]
+permissions: {contents: read}
+jobs:
+  sandbox:
+    strategy:
+      fail-fast: false
+      matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm]}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - run: uname -srm && cat /sys/kernel/security/lsm && python3 --version && python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pytest==8.4.2
+      - run: PYTHONPATH=src /tmp/v/bin/python -m pytest -v -p no:cacheprovider tests
