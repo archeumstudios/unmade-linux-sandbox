@@ -5,12 +5,12 @@ on:
     inputs:
       tag: {required: true, type: string}
       job: {required: true, type: string}
-      minutes: {required: true, type: number}
+      minutes: {required: true, type: string}
 permissions: {contents: read}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.minutes }}
+    timeout-minutes: ${{ fromJSON(inputs.minutes) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with: {persist-credentials: false}

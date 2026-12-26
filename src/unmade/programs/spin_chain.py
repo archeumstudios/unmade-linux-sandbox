@@ -46,6 +46,34 @@ class Ring:
             raise ValueError("needs a power of two of parts, and at least four sites in each")
         self.low = sites - self.cut  # bits inside one part
         self.moved = 0
+        self.width = 8 if any(d.type == "cuda" for d in devices) else 5  # neighbouring spins whose bonds are applied together as one matrix
+
+    def block(self, bits, like):
+        """The bonds among `bits` neighbouring spins, as a matrix, without the +1/4 that every bond also has."""
+        rows = [[0.0] * (1 << bits) for _ in range(1 << bits)]
+        for state in range(1 << bits):
+            for i in range(bits - 1):
+                if (state >> i ^ state >> i + 1) & 1:
+                    rows[state][state] -= 0.5
+                    rows[state][state ^ 3 << i] += 0.5
+        return self.t.tensor(rows, dtype=like.dtype, device=like.device)
+
+    def inside(self, a, b):
+        """a += (the bonds between two bits inside a part) b, a few spins at a time."""
+        for i in range(0, self.low - 1, self.width - 1):
+            bits = min(self.width, self.low - i)
+            h, side, run = self.block(bits, b), 1 << bits, 1 << i
+            if not i:
+                a.view(-1, side).addmm_(b.view(-1, side), h)
+            elif run >= 1 << 10:
+                x, y = a.view(-1, side, run), b.view(-1, side, run)
+                for k in range(len(y)):
+                    x[k].addmm_(h, y[k])
+            else:  # too many small matrices for one call each: turn a piece so that they become one
+                size = max(1 << 26, side * run) if len(b) >= 1 << 26 else len(b)
+                for k in range(0, len(b), size):
+                    y = b[k:k + size].view(-1, side, run).transpose(1, 2).reshape(-1, side) @ h
+                    a[k:k + size].view(-1, side, run).add_(y.view(-1, run, side).transpose(1, 2))
 
     def zeros(self):
         return [self.t.zeros(1 << self.low, dtype=self.t.float32, device=d) for d in self.dev]
@@ -82,10 +110,7 @@ class Ring:
         for k in range(len(v)):
             a, b, low = u[k], v[k], self.low
             a.add_(b, alpha=self.n / 4)
-            for i in range(low - 1):
-                x, y = a.view(-1, 2, 2, 1 << i), b.view(-1, 2, 2, 1 << i)
-                for p, q in ((0, 1), (1, 0)):
-                    x[:, p, q].add_(y[:, q, p], alpha=0.5).add_(y[:, p, q], alpha=-0.5)
+            self.inside(a, b)
             if not self.cut:
                 x, y = a.view(2, -1, 2), b.view(2, -1, 2)
                 for p, q in ((0, 1), (1, 0)):
